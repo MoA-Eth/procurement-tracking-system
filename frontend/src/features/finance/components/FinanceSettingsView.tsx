@@ -1,11 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
 import {
-  Settings,
   Users,
-  MessageSquare,
   ShieldCheck,
   Plus,
   Trash2,
@@ -17,14 +14,10 @@ import {
   Phone,
   Eye,
   EyeOff,
-  Radio,
   Sliders,
   Copy,
   Check,
   Server,
-  Bell,
-  ArrowUpRight,
-  Info,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/authTypes";
 import {
@@ -35,28 +28,30 @@ import {
   normalizeEthiopianPhone,
   type SmsSettings,
   type SmsGatewayAuthFormat,
-  type SmsRecipient,
+  type SmsGatewayType,
 } from "../api/financeApi";
 
 interface FinanceSettingsViewProps {
-  currentUser: AuthUser;
+  currentUser?: AuthUser;
 }
 
 type SettingsTab = "subscribers" | "gateway" | "test";
 
 const PRESET_THRESHOLDS = [
-  { label: "10M ETB", value: 10000000 },
-  { label: "20M ETB", value: 20000000 },
-  { label: "50M ETB", value: 50000000 },
-  { label: "100M ETB", value: 100000000 },
+  { label: "10M", value: 10000000 },
+  { label: "20M", value: 20000000 },
+  { label: "50M", value: 50000000 },
+  { label: "100M", value: 100000000 },
 ];
 
 export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
+  void currentUser;
   const [activeTab, setActiveTab] = useState<SettingsTab>("subscribers");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
+  const [showSmppPassword, setShowSmppPassword] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
 
   const [testPhone, setTestPhone] = useState("");
@@ -69,18 +64,21 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
 
   const [settings, setSettings] = useState<SmsSettings>({
     smsEnabled: true,
+    gatewayType: "HTTP",
     gatewayUrl: "",
     gatewayApiKey: "",
     gatewayAuthFormat: "BEARER",
+    smppHost: "",
+    smppPort: 5019,
+    smppSystemId: "",
+    smppPassword: "",
+    smppSourceAddr: "",
     thresholdEtb: 20000000,
     recipients: [],
     mockMode: true,
   });
 
-  // Track pristine state to detect unsaved changes
   const [originalSettingsJson, setOriginalSettingsJson] = useState("");
-
-  // New subscriber inputs
   const [newRecipientName, setNewRecipientName] = useState("");
   const [newRecipientPhone, setNewRecipientPhone] = useState("");
   const [subscriberFilter, setSubscriberFilter] = useState("");
@@ -93,17 +91,20 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
       const res = await fetchSmsSettings();
       const normalized: SmsSettings = {
         ...res.data,
+        gatewayType: res.data.gatewayType ?? "HTTP",
         gatewayAuthFormat: res.data.gatewayAuthFormat ?? "BEARER",
+        smppHost: res.data.smppHost ?? "",
+        smppPort: res.data.smppPort ?? 5019,
+        smppSystemId: res.data.smppSystemId ?? "",
+        smppPassword: res.data.smppPassword ?? "",
+        smppSourceAddr: res.data.smppSourceAddr ?? "",
       };
       setSettings(normalized);
       setOriginalSettingsJson(JSON.stringify(normalized));
       setShowApiKey(false);
+      setShowSmppPassword(false);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to load SMS settings · ቅንብሩን መጫን አልተቻለም",
-      );
+      setError(err instanceof Error ? err.message : "Failed to load SMS settings.");
     } finally {
       setLoading(false);
     }
@@ -133,24 +134,15 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
     const phone = normalizeEthiopianPhone(newRecipientPhone);
 
     if (!name) {
-      setSubscriberError("Recipient name or title is required · ስም ወይም ማዕረግ ያስፈልጋል");
+      setSubscriberError("Recipient name is required.");
       return;
     }
-    if (!phone) {
-      setSubscriberError("Phone number is required · ስልክ ቁጥር ያስፈልጋል");
+    if (!phone || phone.length < 10) {
+      setSubscriberError("Enter a valid phone number (e.g. +251911234567).");
       return;
     }
-
-    if (phone.length < 10) {
-      setSubscriberError(
-        "Phone number is too short. Use format +251911234567 · ትክክለኛ ስልክ ቁጥር ያስገቡ",
-      );
-      return;
-    }
-
-    // Prevent duplicates
     if (settings.recipients.some((r) => r.phone.replace(/\s+/g, "") === phone)) {
-      setSubscriberError("This phone number is already registered · ይህ ስልክ ቁጥር አስቀድሞ ተመዝግቧል");
+      setSubscriberError("This phone number is already added.");
       return;
     }
 
@@ -176,15 +168,31 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
     setSaveSuccess(false);
 
     try {
+      const gatewayType: SmsGatewayType = settings.gatewayType ?? "HTTP";
       const trimmedUrl = settings.gatewayUrl.trim();
       const authFormat: SmsGatewayAuthFormat = settings.gatewayAuthFormat ?? "BEARER";
       const submittedKey = settings.gatewayApiKey;
+      const trimmedSmppHost = (settings.smppHost ?? "").trim();
+      const rawPort = Number(settings.smppPort);
+      const smppPort =
+        Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535
+          ? rawPort
+          : 5019;
+      const trimmedSystemId = (settings.smppSystemId ?? "").trim();
+      const submittedSmppPassword = settings.smppPassword ?? "";
+      const trimmedSourceAddr = (settings.smppSourceAddr ?? "").trim();
 
       await updateSmsSettings({
         smsEnabled: settings.smsEnabled,
+        gatewayType,
         gatewayUrl: trimmedUrl,
         gatewayApiKey: submittedKey,
         gatewayAuthFormat: authFormat,
+        smppHost: trimmedSmppHost,
+        smppPort,
+        smppSystemId: trimmedSystemId,
+        smppPassword: submittedSmppPassword,
+        smppSourceAddr: trimmedSourceAddr,
         thresholdEtb: Number(settings.thresholdEtb),
         recipients: settings.recipients,
         mockMode: settings.mockMode,
@@ -192,21 +200,24 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
 
       const nextSettings: SmsSettings = {
         ...settings,
+        gatewayType,
         gatewayUrl: trimmedUrl,
         gatewayAuthFormat: authFormat,
         gatewayApiKey: submittedKey.trim() ? "***" : "",
+        smppHost: trimmedSmppHost,
+        smppPort,
+        smppSystemId: trimmedSystemId,
+        smppPassword: submittedSmppPassword ? "***" : "",
+        smppSourceAddr: trimmedSourceAddr,
       };
       setSettings(nextSettings);
       setOriginalSettingsJson(JSON.stringify(nextSettings));
       setShowApiKey(false);
+      setShowSmppPassword(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3500);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to save configuration · ቅንብሩን ማስቀመጥ አልተቻለም",
-      );
+      setError(err instanceof Error ? err.message : "Failed to save settings.");
     } finally {
       setSaving(false);
     }
@@ -224,10 +235,7 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
     } catch (err: unknown) {
       setTestResult({
         success: false,
-        message:
-          err instanceof Error
-            ? err.message
-            : "Test failed · የሙከራ መልዕክቱ አልተሳካም",
+        message: err instanceof Error ? err.message : "Connectivity test failed.",
       });
     } finally {
       setTesting(false);
@@ -242,57 +250,73 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
+      <div className="flex min-h-[320px] items-center justify-center">
         <div className="text-center">
-          <Loader2 className="mx-auto animate-spin text-emerald-600" size={32} />
-          <p className="mt-3 text-sm text-slate-500">
-            Loading settings · ቅንብሮች በመጫን ላይ ናቸው…
-          </p>
+          <Loader2 className="mx-auto animate-spin text-emerald-600" size={28} />
+          <p className="mt-2.5 text-sm text-slate-500">Loading settings…</p>
         </div>
       </div>
     );
   }
 
+  const isSmpp = (settings.gatewayType ?? "HTTP") === "SMPP";
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Header Info */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <Sliders size={24} />
+    <div className="space-y-5">
+      {/* Header + Tabs */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+              <Sliders size={20} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900">
-                  Settings & SMS Gateway Configuration
-                </h1>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                  ማስተካከያዎች
+              <h1 className="text-lg font-bold text-slate-900">
+                SMS Gateway Settings
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span
+                  className={`inline-flex items-center gap-1.5 font-semibold ${
+                    settings.smsEnabled ? "text-emerald-700" : "text-slate-600"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      settings.smsEnabled ? "bg-emerald-600" : "bg-slate-400"
+                    }`}
+                  />
+                  {settings.smsEnabled ? "Enabled" : "Disabled"}
                 </span>
+                <span>·</span>
+                <span>
+                  {settings.mockMode
+                    ? "Mock Mode"
+                    : isSmpp
+                      ? "SMPP v3.4"
+                      : "HTTP / REST"}
+                </span>
+                <span>·</span>
+                <span>Threshold: ETB {formatEtb(settings.thresholdEtb)}</span>
               </div>
-              <p className="mt-1 text-sm text-slate-500">
-                Manage executive alert subscribers, SMS gateway endpoints, and high-value payment thresholds.
-                (የከፍተኛ ክፍያ ማሳወቂያ ተቀባዮች፣ የኤስኤምኤስ ጌትዌይ እና መነሻ ወሰን ቅንብር።)
-              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start md:self-auto">
+          <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={loadSettings}
               disabled={loading || saving}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              title="Refresh from server · አድስ"
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
               Refresh
             </button>
             {hasUnsavedChanges && (
               <button
+                type="button"
                 onClick={() => handleSaveSettings()}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-sm disabled:opacity-50 animate-pulse"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {saving ? (
                   <>
@@ -300,7 +324,7 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 size={14} /> Save Changes · ለውጦችን መዝግብ
+                    <CheckCircle2 size={14} /> Save Changes
                   </>
                 )}
               </button>
@@ -308,105 +332,32 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
           </div>
         </div>
 
-        {/* Global Alerts */}
         {saveSuccess && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800">
-            <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-            <span>
-              Configuration updated successfully · የቅንብር ለውጦች በተሳካ ሁኔታ ተቀምጠዋል።
-            </span>
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+            <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+            <span>Settings saved.</span>
           </div>
         )}
 
         {error && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-800">
-            <AlertTriangle size={18} className="text-red-600 shrink-0" />
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+            <AlertTriangle size={15} className="shrink-0 text-red-600" />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Quick Stats Grid */}
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Registered Subscribers · ተመዝጋቢዎች
-              </span>
-              <Users size={16} className="text-slate-400" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900">
-              {settings.recipients.length}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Executive recipients configured
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                SMS Alert Status · የኤስኤምኤስ ሁኔታ
-              </span>
-              <Radio
-                size={16}
-                className={settings.smsEnabled ? "text-emerald-600" : "text-slate-400"}
-              />
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  settings.smsEnabled
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    settings.smsEnabled ? "bg-emerald-600" : "bg-slate-400"
-                  }`}
-                />
-                {settings.smsEnabled ? "Active · ንቁ" : "Disabled · ተዘግቷል"}
-              </span>
-              {settings.mockMode && (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                  Mock Mode
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {settings.mockMode ? "Logging without external gateway" : "Live gateway connected"}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                High-Value Threshold · መነሻ ወሰን
-              </span>
-              <Bell size={16} className="text-slate-400" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-amber-700">
-              ETB {formatEtb(settings.thresholdEtb)}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Payments ≥ this amount trigger SMS
-            </p>
-          </div>
-        </div>
-
-        {/* Tab Selector */}
-        <div className="mt-6 flex border-b border-slate-200">
+        <div className="mt-4 flex border-b border-slate-200">
           <button
             type="button"
             onClick={() => setActiveTab("subscribers")}
-            className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition-colors ${
+            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === "subscribers"
                 ? "border-emerald-600 text-emerald-700"
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            <Users size={16} />
-            Subscribers & Recipients · የተመዝጋቢዎች ማውጫ
+            <Users size={15} />
+            Subscribers
             <span
               className={`rounded-full px-2 py-0.5 text-xs ${
                 activeTab === "subscribers"
@@ -421,63 +372,44 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
           <button
             type="button"
             onClick={() => setActiveTab("gateway")}
-            className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition-colors ${
+            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === "gateway"
                 ? "border-emerald-600 text-emerald-700"
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            <Server size={16} />
-            Gateway & Threshold · ጌትዌይ እና ወሰን
+            <Server size={15} />
+            Gateway &amp; Rules
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("test")}
-            className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition-colors ${
+            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === "test"
                 ? "border-emerald-600 text-emerald-700"
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            <Send size={16} />
-            Connectivity Test · የጌትዌይ ሙከራ
+            <Send size={15} />
+            Connectivity Test
           </button>
         </div>
       </div>
 
-      {/* ─── TAB 1: SUBSCRIBERS ────────────────────────────────────────────── */}
+      {/* TAB 1: SUBSCRIBERS */}
       {activeTab === "subscribers" && (
-        <div className="space-y-6">
-          {/* Add New Subscriber Card */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Add Executive Subscriber · አዲስ ተቆጣጣሪ ተቀባይ መዝግብ
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Authorized officials and executives who will receive real-time SMS alerts for disbursements ≥ ETB {formatEtb(settings.thresholdEtb)}.
-                  (ከብር {formatEtb(settings.thresholdEtb)} በላይ የሆኑ ክፍያዎች ሲፈጸሙ የኤስኤምኤስ መልዕክት የሚደርሳቸው ኃላፊዎች።)
-                </p>
-              </div>
-            </div>
-
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Add Recipient</h2>
             {subscriberError && (
-              <div className="mt-4 flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-700">
-                <AlertTriangle size={14} className="shrink-0" />
-                <span>{subscriberError}</span>
-              </div>
+              <p className="mt-2 text-xs text-red-600">{subscriberError}</p>
             )}
-
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
               <div className="sm:col-span-6">
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Subscriber Name & Title · የተመዝጋቢ ስም እና ማዕረግ
-                </label>
                 <input
                   type="text"
-                  placeholder="e.g. H.E. Minister Girma Amente / State Minister"
+                  placeholder="Name or title (e.g. State Minister)"
                   value={newRecipientName}
                   onChange={(e) => setNewRecipientName(e.target.value)}
                   onKeyDown={(e) => {
@@ -486,250 +418,172 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                       handleAddRecipient();
                     }
                   }}
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
 
-              <div className="sm:col-span-4">
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Phone Number · ስልክ ቁጥር (+2519... / 09...)
-                </label>
-                <div className="relative">
-                  <Phone
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                    size={14}
-                  />
-                  <input
-                    type="tel"
-                    placeholder="+251911234567"
-                    value={newRecipientPhone}
-                    onChange={(e) => setNewRecipientPhone(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddRecipient();
-                      }
-                    }}
-                    className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  />
-                </div>
+              <div className="sm:col-span-4 relative">
+                <Phone
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  size={14}
+                />
+                <input
+                  type="tel"
+                  placeholder="+251911234567"
+                  value={newRecipientPhone}
+                  onChange={(e) => setNewRecipientPhone(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddRecipient();
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
               </div>
 
-              <div className="sm:col-span-2 flex items-end">
+              <div className="sm:col-span-2">
                 <button
                   type="button"
                   onClick={handleAddRecipient}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2.5 px-4 text-sm font-semibold text-white hover:bg-emerald-700 shadow-sm"
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 px-3 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
-                  <Plus size={16} /> Add
+                  <Plus size={15} /> Add
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Subscribers Roster */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Configured Subscribers Directory ({settings.recipients.length}) · የተመዝጋቢዎች ዝርዝር
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {settings.recipients.length} subscriber(s) currently active in this environment.
-                </p>
-              </div>
-
+          <div className="border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Recipients ({settings.recipients.length})
+              </h3>
               {settings.recipients.length > 3 && (
-                <div className="relative min-w-[220px]">
-                  <input
-                    type="text"
-                    value={subscriberFilter}
-                    onChange={(e) => setSubscriberFilter(e.target.value)}
-                    placeholder="Filter by name or phone… · ፈልግ"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
-                  />
-                </div>
+                <input
+                  type="text"
+                  value={subscriberFilter}
+                  onChange={(e) => setSubscriberFilter(e.target.value)}
+                  placeholder="Filter recipients…"
+                  className="w-52 rounded-lg border border-slate-200 px-3 py-1.5 text-xs placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                />
               )}
             </div>
 
             {settings.recipients.length === 0 ? (
-              <div className="py-12 text-center">
-                <Users className="mx-auto text-slate-300" size={40} />
-                <h3 className="mt-3 text-sm font-semibold text-slate-800">
-                  No Subscribers Configured · ምንም ተመዝጋቢ አልተገኘም
-                </h3>
-                <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto">
-                  Add phone numbers above to ensure ministers and executive leadership receive instant SMS notifications for high-value disbursements.
-                </p>
-              </div>
+              <p className="py-8 text-center text-xs text-slate-400">
+                No SMS recipients configured.
+              </p>
             ) : (
-              <div className="mt-4 divide-y divide-slate-100">
-                {filteredRecipients.map((recipient, idx) => {
-                  const initials = recipient.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase() || "MOA";
-
-                  return (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between py-3.5 px-2 hover:bg-slate-50/70 rounded-xl transition-colors"
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-700">
-                          {initials}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-sm text-slate-900">
-                              {recipient.name}
-                            </span>
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                              Active Recipient
-                            </span>
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-                            <span className="font-mono text-slate-600">
-                              {recipient.phone}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(recipient.phone)}
-                              className="text-slate-400 hover:text-slate-600"
-                              title="Copy phone number"
-                            >
-                              {copiedPhone === recipient.phone ? (
-                                <Check size={12} className="text-emerald-600" />
-                              ) : (
-                                <Copy size={12} />
-                              )}
-                            </button>
-                          </div>
-                        </div>
+              <div className="divide-y divide-slate-100">
+                {filteredRecipients.map((recipient, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between py-2.5 px-2 hover:bg-slate-50 rounded-lg"
+                  >
+                    <div>
+                      <div className="text-sm font-medium text-slate-900">
+                        {recipient.name}
                       </div>
-
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
+                        <span>{recipient.phone}</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setTestPhone(recipient.phone);
-                            setActiveTab("test");
-                          }}
-                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                          title="Send test message to this subscriber"
+                          onClick={() => copyToClipboard(recipient.phone)}
+                          className="text-slate-400 hover:text-slate-600"
+                          title="Copy phone"
                         >
-                          Test SMS
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRecipient(idx)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                          title="Remove subscriber · አስወግድ"
-                        >
-                          <Trash2 size={16} />
+                          {copiedPhone === recipient.phone ? (
+                            <Check size={12} className="text-emerald-600" />
+                          ) : (
+                            <Copy size={12} />
+                          )}
                         </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
 
-            {/* Bottom save bar */}
-            {hasUnsavedChanges && (
-              <div className="mt-6 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <div className="flex items-center gap-2 text-xs font-medium text-amber-800">
-                  <AlertTriangle size={15} />
-                  <span>
-                    You have unsaved changes to the subscribers list. Click Save to persist.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSaveSettings()}
-                  disabled={saving}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-sm"
-                >
-                  {saving ? "Saving…" : "Save Subscribers"}
-                </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTestPhone(recipient.phone);
+                          setActiveTab("test");
+                        }}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRecipient(idx)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        title="Remove"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* ─── TAB 2: GATEWAY & THRESHOLD ────────────────────────────────────── */}
+      {/* TAB 2: GATEWAY & RULES */}
       {activeTab === "gateway" && (
-        <form onSubmit={handleSaveSettings} className="space-y-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-base font-semibold text-slate-900">
-                SMS Gateway Parameters & Alert Rules · የጌትዌይ እና ማሳወቂያ ደንቦች
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Configure the network endpoint, security credentials, and monetary threshold for automated SMS alerts.
-              </p>
-            </div>
-
-            {/* Master Toggles */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 p-4 bg-slate-50/50">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    Automated SMS Alerts · ራስ-ሰር የኤስኤምኤስ ማሳወቂያዎች
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    When enabled, high-value payments automatically send SMS to all subscribers.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.smsEnabled}
-                  onChange={(e) =>
-                    setSettings((s) => ({ ...s, smsEnabled: e.target.checked }))
-                  }
-                  className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
+        <form
+          onSubmit={handleSaveSettings}
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-5"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3.5 bg-slate-50/50 cursor-pointer">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">SMS Alerts Enabled</p>
+                <p className="text-xs text-slate-500">
+                  Notify subscribers automatically on high-value disbursements.
+                </p>
               </div>
+              <input
+                type="checkbox"
+                checked={settings.smsEnabled}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, smsEnabled: e.target.checked }))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
 
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 p-4 bg-slate-50/50">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    Mock / Sandbox Mode · የሙከራ ሁነታ
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Logs SMS payloads to system audit trails without dispatching physical telecom SMS.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.mockMode}
-                  onChange={(e) =>
-                    setSettings((s) => ({ ...s, mockMode: e.target.checked }))
-                  }
-                  className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
+            <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3.5 bg-slate-50/50 cursor-pointer">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Mock Mode</p>
+                <p className="text-xs text-slate-500">
+                  Simulate SMS in logs without calling the live gateway.
+                </p>
               </div>
-            </div>
+              <input
+                type="checkbox"
+                checked={settings.mockMode}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, mockMode: e.target.checked }))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+          </div>
 
-            {/* Threshold Configuration */}
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                High-Value Disbursement Alert Threshold (ETB) · የማሳወቂያ መነሻ ወሰን (ብር)
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label className="text-sm font-medium text-slate-700">
+                Alert Threshold (ETB)
               </label>
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="text-xs text-slate-500">Quick presets:</span>
+              <div className="flex items-center gap-1.5">
                 {PRESET_THRESHOLDS.map((p) => (
                   <button
                     key={p.value}
                     type="button"
-                    onClick={() =>
-                      setSettings((s) => ({ ...s, thresholdEtb: p.value }))
-                    }
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    onClick={() => setSettings((s) => ({ ...s, thresholdEtb: p.value }))}
+                    className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                       settings.thresholdEtb === p.value
                         ? "bg-emerald-600 text-white"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -739,29 +593,145 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                   </button>
                 ))}
               </div>
-              <input
-                type="number"
-                min="1000"
-                step="500000"
-                value={settings.thresholdEtb}
-                onChange={(e) =>
-                  setSettings((s) => ({
-                    ...s,
-                    thresholdEtb: parseInt(e.target.value, 10) || 0,
-                  }))
-                }
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
-              <p className="mt-1.5 text-xs text-slate-500">
-                Current rule: Any payment <span className="font-semibold text-slate-900">≥ ETB {formatEtb(settings.thresholdEtb)}</span> will automatically notify {settings.recipients.length} subscriber(s).
-              </p>
             </div>
+            <input
+              type="number"
+              min="1000"
+              step="500000"
+              value={settings.thresholdEtb}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  thresholdEtb: parseInt(e.target.value, 10) || 0,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            />
+          </div>
 
-            {/* Gateway Details */}
+          <div className="max-w-sm">
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Gateway Protocol
+            </label>
+            <select
+              value={settings.gatewayType ?? "HTTP"}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  gatewayType: e.target.value as SmsGatewayType,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            >
+              <option value="HTTP">HTTP / REST Gateway</option>
+              <option value="SMPP">SMPP v3.4 TCP (Ethio Telecom SMSC)</option>
+            </select>
+          </div>
+
+          {isSmpp ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Gateway REST / HTTP Endpoint URL · የጌትዌይ አድራሻ
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  SMSC Host / IP
+                </label>
+                <input
+                  type="text"
+                  value={settings.smppHost ?? ""}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, smppHost: e.target.value }))
+                  }
+                  placeholder="10.204.181.70"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  SMSC Port
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={settings.smppPort ?? 5019}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      smppPort: e.target.value ? parseInt(e.target.value, 10) : undefined,
+                    }))
+                  }
+                  placeholder="5019"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Username / System ID
+                </label>
+                <input
+                  type="text"
+                  value={settings.smppSystemId ?? ""}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, smppSystemId: e.target.value }))
+                  }
+                  placeholder="6031"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  SMPP Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showSmppPassword && settings.smppPassword !== "***" ? "text" : "password"}
+                    value={settings.smppPassword ?? ""}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, smppPassword: e.target.value }))
+                    }
+                    placeholder="Enter bind password"
+                    className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-9 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                  {settings.smppPassword !== "***" && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSmppPassword(!showSmppPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      title={showSmppPassword ? "Hide" : "Show"}
+                    >
+                      {showSmppPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  )}
+                </div>
+                {settings.smppPassword === "***" && (
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Saved on server. Leave as-is to keep, or replace/clear.
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2 max-w-sm">
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Source Address / Shortcode (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={settings.smppSourceAddr ?? ""}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, smppSourceAddr: e.target.value }))
+                  }
+                  placeholder="Defaults to System ID (e.g. 6031)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Gateway URL
                 </label>
                 <input
                   type="text"
@@ -769,228 +739,173 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                   onChange={(e) =>
                     setSettings((s) => ({ ...s, gatewayUrl: e.target.value }))
                   }
-                  placeholder="https://sms.moa.gov.et/api/v1/send or http://192.168.1.50:8080/sms/send"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  placeholder="http://172.16.166.186:8080/"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Target API endpoint accepting POST {"{ to, message }"} payloads.
-                </p>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Gateway API Key / Token · የኤፒአይ ቁልፍ (ምስጢራዊ ኮድ)
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Gateway API Key
                 </label>
                 <div className="relative">
                   <input
                     type={showApiKey && settings.gatewayApiKey !== "***" ? "text" : "password"}
                     value={settings.gatewayApiKey}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSettings((s) => ({ ...s, gatewayApiKey: val }));
-                    }}
-                    placeholder="Enter auth token or leave blank if using IP whitelist"
-                    className="w-full rounded-lg border border-slate-300 py-2.5 pl-3.5 pr-10 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, gatewayApiKey: e.target.value }))
+                    }
+                    placeholder="Leave blank if IP-whitelisted"
+                    className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-9 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                   />
                   {settings.gatewayApiKey !== "***" && (
                     <button
                       type="button"
                       onClick={() => setShowApiKey(!showApiKey)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                      title={showApiKey ? "Hide key" : "Show key"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      title={showApiKey ? "Hide" : "Show"}
                     >
-                      {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showApiKey ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   )}
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {settings.gatewayApiKey === "***"
-                    ? "Token saved on server ('***'). Leave as-is to keep it, replace it, or clear the field to remove."
-                    : "Sent in Authorization header when dispatching notifications."}
-                </p>
+                {settings.gatewayApiKey === "***" && (
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Saved on server. Leave as-is to keep, or replace/clear.
+                  </p>
+                )}
+              </div>
+
+              <div className="max-w-sm">
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Authorization Header
+                </label>
+                <select
+                  value={settings.gatewayAuthFormat ?? "BEARER"}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      gatewayAuthFormat: e.target.value as SmsGatewayAuthFormat,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+                  <option value="BEARER">Bearer Token (Authorization: Bearer &lt;key&gt;)</option>
+                  <option value="RAW">Raw Token (Authorization: &lt;key&gt;)</option>
+                </select>
               </div>
             </div>
+          )}
 
-            {/* Authorization Header Format */}
-            <div className="max-w-md">
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Authorization Header Format · የማረጋገጫ ራስጌ ቅርጸት
-              </label>
-              <select
-                value={settings.gatewayAuthFormat ?? "BEARER"}
-                onChange={(e) =>
-                  setSettings((s) => ({
-                    ...s,
-                    gatewayAuthFormat: e.target.value as SmsGatewayAuthFormat,
-                  }))
-                }
-                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              >
-                <option value="BEARER">
-                  Bearer Token (Authorization: Bearer &lt;token&gt;)
-                </option>
-                <option value="RAW">
-                  Raw Token (Authorization: &lt;token&gt;)
-                </option>
-              </select>
-              <p className="mt-1 text-[11px] text-slate-400">
-                Choose how the API token is sent in the HTTP Authorization header.
-              </p>
-            </div>
-
-            {/* Action Bar */}
-            <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 shadow-sm"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="animate-spin" size={16} /> Saving Configuration…
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck size={16} /> Save Gateway Configuration
-                  </>
-                )}
-              </button>
-            </div>
+          <div className="flex justify-end border-t border-slate-100 pt-4">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="animate-spin" size={15} /> Saving…
+                </>
+              ) : (
+                <>
+                  <ShieldCheck size={15} /> Save Gateway Settings
+                </>
+              )}
+            </button>
           </div>
         </form>
       )}
 
-      {/* ─── TAB 3: CONNECTIVITY TEST ──────────────────────────────────────── */}
+      {/* TAB 3: CONNECTIVITY TEST */}
       {activeTab === "test" && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-base font-semibold text-slate-900">
-              SMS Gateway Connectivity & Reachability Test · የጌትዌይ ግንኙነት ሙከራ
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Transmit a diagnostic verification SMS to confirm end-to-end network reachability, gateway response time, and credentials validity.
-            </p>
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-600 space-y-1">
+            <div>
+              <strong>Protocol:</strong> {isSmpp ? "SMPP v3.4 (TCP)" : "HTTP / REST"} ·{" "}
+              <strong>Mode:</strong> {settings.mockMode ? "Mock" : "Live"}
+            </div>
+            {isSmpp ? (
+              <div>
+                <strong>Endpoint:</strong>{" "}
+                <span className="font-mono">
+                  {settings.smppHost
+                    ? `${settings.smppHost}:${settings.smppPort ?? 5019}`
+                    : "Not configured"}
+                </span>{" "}
+                · <strong>System ID:</strong>{" "}
+                <span className="font-mono">{settings.smppSystemId || "—"}</span>
+                {settings.smppSourceAddr ? ` (Sender: ${settings.smppSourceAddr})` : ""}
+              </div>
+            ) : (
+              <div>
+                <strong>URL:</strong>{" "}
+                <span className="font-mono">{settings.gatewayUrl || "Not configured"}</span> ·{" "}
+                <strong>Auth:</strong>{" "}
+                {(settings.gatewayAuthFormat ?? "BEARER") === "RAW" ? "Raw" : "Bearer"}
+              </div>
+            )}
           </div>
 
-          {hasUnsavedChanges && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-              <div className="flex items-center gap-2 text-xs font-medium text-amber-800">
-                <AlertTriangle size={16} className="shrink-0" />
-                <span>
-                  You have unsaved gateway changes. Save settings first so the connectivity test uses your latest configuration.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSaveSettings()}
-                disabled={saving}
-                className="shrink-0 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          <div className="flex flex-wrap gap-2">
+            <div className="relative flex-1 min-w-[220px]">
+              <Phone
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                size={14}
+              />
+              <input
+                type="tel"
+                placeholder="+251911234567"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            {settings.recipients.length > 0 && (
+              <select
+                onChange={(e) => {
+                  if (e.target.value) setTestPhone(e.target.value);
+                }}
+                value=""
+                className="rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
               >
-                {saving ? "Saving…" : "Save Changes"}
-              </button>
-            </div>
-          )}
+                <option value="">Pick recipient…</option>
+                {settings.recipients.map((r, i) => (
+                  <option key={i} value={r.phone}>
+                    {r.name} ({r.phone})
+                  </option>
+                ))}
+              </select>
+            )}
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <div className="flex items-start gap-3">
-              <Info className="mt-0.5 text-emerald-600 shrink-0" size={18} />
-              <div className="text-xs text-slate-600 leading-relaxed">
-                <p className="font-semibold text-slate-800">
-                  Gateway Diagnostic Information:
-                </p>
-                <p className="mt-1">
-                  • Target URL: <span className="font-mono">{settings.gatewayUrl || "Not configured (Mock mode will be used)"}</span>
-                </p>
-                <p>
-                  • Auth Header: <span className="font-semibold">{(settings.gatewayAuthFormat ?? "BEARER") === "RAW" ? "Raw Token" : "Bearer Token"}</span>
-                </p>
-                <p>
-                  • Operational Mode: <span className="font-semibold">{settings.mockMode ? "Mock Mode (Simulated)" : "Live Gateway Dispatch"}</span>
-                </p>
-                <p>
-                  • Message Content: <span className="font-mono text-slate-700">[MoA Test] SMS gateway connectivity check from Procurement System.</span>
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Target Phone Number · የሙከራ ስልክ ቁጥር
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <div className="relative flex-1 min-w-[240px]">
-                <Phone
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                  size={15}
-                />
-                <input
-                  type="tel"
-                  placeholder="+251911234567"
-                  value={testPhone}
-                  onChange={(e) => setTestPhone(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              {settings.recipients.length > 0 && (
-                <select
-                  onChange={(e) => {
-                    if (e.target.value) setTestPhone(e.target.value);
-                  }}
-                  value=""
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
-                >
-                  <option value="">Or pick subscriber… · ከተመዝጋቢ ምረጥ</option>
-                  {settings.recipients.map((r, i) => (
-                    <option key={i} value={r.phone}>
-                      {r.name} ({r.phone})
-                    </option>
-                  ))}
-                </select>
+            <button
+              type="button"
+              onClick={handleSendTest}
+              disabled={testing || !testPhone.trim()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {testing ? (
+                <>
+                  <Loader2 className="animate-spin" size={14} /> Sending…
+                </>
+              ) : (
+                <>
+                  <Send size={14} /> Send Test SMS
+                </>
               )}
-
-              <button
-                type="button"
-                onClick={handleSendTest}
-                disabled={testing || !testPhone.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50 shadow-sm"
-              >
-                {testing ? (
-                  <>
-                    <Loader2 className="animate-spin" size={16} /> Transmitting…
-                  </>
-                ) : (
-                  <>
-                    <Send size={16} /> Send Test SMS
-                  </>
-                )}
-              </button>
-            </div>
+            </button>
           </div>
 
           {testResult && (
             <div
-              className={`rounded-xl border p-4 text-xs font-mono leading-relaxed ${
+              className={`rounded-lg border p-3 text-xs font-mono ${
                 testResult.success
                   ? "border-emerald-300 bg-emerald-50 text-emerald-900"
                   : "border-red-300 bg-red-50 text-red-900"
               }`}
             >
-              <div className="flex items-center gap-2 font-bold mb-1">
-                {testResult.success ? (
-                  <>
-                    <CheckCircle2 size={16} className="text-emerald-600" />
-                    <span>GATEWAY TEST SUCCESSFUL · ግንኙነቱ ተሳክቷል</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle size={16} className="text-red-600" />
-                    <span>GATEWAY TEST FAILED · ግንኙነቱ አልተሳካም</span>
-                  </>
-                )}
-              </div>
-              <p className="mt-1">{testResult.message}</p>
+              {testResult.message}
             </div>
           )}
         </div>
@@ -998,4 +913,3 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
     </div>
   );
 }
-

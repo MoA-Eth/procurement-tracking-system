@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   formatEtb,
   buildSmsPreview,
   normalizeEthiopianPhone,
+  updateSmsSettings,
   CATEGORY_LABELS,
   PAYMENT_METHOD_LABELS,
 } from "./financeApi";
@@ -46,6 +47,47 @@ describe("financeApi utilities", () => {
     expect(normalizeEthiopianPhone("251911234567")).toBe("+251911234567");
     expect(normalizeEthiopianPhone(" +251 911 234 567 ")).toBe("+251911234567");
     expect(normalizeEthiopianPhone("   ")).toBe("");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("submits SMPP gateway fields in updateSmsSettings", async () => {
+    let capturedBody = "";
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      capturedBody = String(init?.body ?? "");
+      return new Response(JSON.stringify({ message: "SMS settings updated" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await updateSmsSettings({
+      smsEnabled: true,
+      gatewayType: "SMPP",
+      gatewayUrl: "",
+      gatewayApiKey: "",
+      gatewayAuthFormat: "BEARER",
+      smppHost: "10.204.181.70",
+      smppPort: 5019,
+      smppSystemId: "6031",
+      smppPassword: "***",
+      smppSourceAddr: "6031",
+      thresholdEtb: 20000000,
+      recipients: [{ name: "Director", phone: "+251911234567" }],
+      mockMode: false,
+    });
+
+    expect(JSON.parse(capturedBody)).toMatchObject({
+      gatewayType: "SMPP",
+      smppHost: "10.204.181.70",
+      smppPort: 5019,
+      smppSystemId: "6031",
+      smppPassword: "***",
+      smppSourceAddr: "6031",
+    });
   });
 });
 

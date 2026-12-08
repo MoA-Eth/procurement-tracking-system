@@ -342,7 +342,7 @@ export function AddContractPaymentView({
 
                 <Field
                   hint="Payment instrument used for this disbursement."
-                  label="Payment Method · የክፍያ ዘዴ"
+                  label="Payment Method"
                 >
                   <select
                     className={inputClasses}
@@ -357,9 +357,9 @@ export function AddContractPaymentView({
                       )
                     }
                   >
-                    <option value="BANK_TRANSFER">Bank Transfer (የባንክ ዝውውር)</option>
-                    <option value="CHEQUE_CPO">Cheque / CPO (ቼክ / ሲፒኦ)</option>
-                    <option value="CASH">Cash (ጥሬ ገንዘብ)</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CHEQUE_CPO">Cheque / CPO</option>
+                    <option value="CASH">Cash</option>
                   </select>
                 </Field>
 

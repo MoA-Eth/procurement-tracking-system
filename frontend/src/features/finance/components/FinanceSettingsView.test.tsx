@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FinanceSettingsView } from "./FinanceSettingsView";
 import type { AuthUser } from "@/lib/authTypes";
 
@@ -12,12 +12,11 @@ const mockCurrentUser: AuthUser = {
 };
 
 describe("FinanceSettingsView", () => {
-  it("renders the settings header and bilingual description", () => {
+  it("renders the loading state initially", () => {
     const html = renderToStaticMarkup(
       <FinanceSettingsView currentUser={mockCurrentUser} />,
     );
 
-    // Initial render shows loading indicator or header structure
     expect(html).toContain("Loading settings");
   });
 });

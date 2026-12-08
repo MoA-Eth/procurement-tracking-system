@@ -6,20 +6,15 @@ import {
   MessageSquare,
   Loader2,
   CheckCircle2,
-  Building2,
   FileCheck2,
   Banknote,
   Search,
   X,
-  Info,
 } from "lucide-react";
 import {
   CATEGORY_LABELS,
-  CATEGORY_LABELS_AM,
   PAYMENT_METHOD_LABELS,
-  PAYMENT_METHOD_LABELS_AM,
   CONTRACT_PAYMENT_TYPE_LABELS,
-  CONTRACT_PAYMENT_TYPE_LABELS_AM,
   buildSmsPreview,
   createDisbursement,
   fetchContractsLookup,
@@ -198,29 +193,28 @@ export function DisbursementForm({
   function validate(): boolean {
     const e: Record<string, string> = {};
     if (!form.referenceNo.trim()) {
-      e.referenceNo = "Voucher reference is required · የማጣቀሻ ቁጥር ያስፈልጋል";
+      e.referenceNo = "Voucher reference is required.";
     }
     if (!form.payeeName.trim()) {
-      e.payeeName = "Payee name is required · የክፍያ ተቀባይ ስም ያስፈልጋል";
+      e.payeeName = "Payee name is required.";
     }
     if (!amount || amount <= 0) {
-      e.amount = "A positive amount is required · ትክክለኛ የክፍያ መጠን ያስገቡ";
+      e.amount = "A positive amount is required.";
     }
     if (!form.category) {
-      e.category = "Payment category is required · የክፍያ ምድብ ይምረጡ";
+      e.category = "Payment category is required.";
     }
     if (!form.paymentMethod) {
-      e.paymentMethod = "Payment method is required · የክፍያ ዘዴ ይምረጡ";
+      e.paymentMethod = "Payment method is required.";
     }
     if (!form.paymentDate) {
-      e.paymentDate = "Payment date is required · የክፍያ ቀን ያስገቡ";
+      e.paymentDate = "Payment date is required.";
     }
     if (origin === "CONTRACT" && !selectedContract) {
-      e.contractId = "Please select a contract · እባክዎ የተያያዘውን ውል ይምረጡ";
+      e.contractId = "Please select a contract.";
     }
     if (isExceedingContractBalance && !form.remarks.trim()) {
-      e.remarks =
-        "Amount exceeds remaining balance. Explanation is required in remarks · ክፍያው ከቀሪው ሂሳብ በላይ በመሆኑ ማብራሪያ ያስፈልጋል";
+      e.remarks = "Amount exceeds remaining balance. Explanation is required in remarks.";
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -268,11 +262,11 @@ export function DisbursementForm({
           <CheckCircle2 className="text-emerald-600" size={36} />
         </div>
         <h3 className="text-lg font-semibold text-slate-900">
-          Disbursement Recorded · ክፍያው ተመዝግቧል
+          Disbursement Recorded
         </h3>
         <p className="text-sm text-slate-500">
           ETB {formatEtb(amount)} payment to {form.payeeName} has been saved
-          {willTriggerSms ? " and SMS alert dispatched · የኤስኤምኤስ ማሳወቂያ ተልኳል." : "."}
+          {willTriggerSms ? " and SMS alert dispatched." : "."}
         </p>
       </div>
     );
@@ -288,7 +282,7 @@ export function DisbursementForm({
         {/* Origin Selector: Contract vs Direct */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-slate-600 uppercase tracking-wider">
-            Disbursement Origin · የክፍያ ምንጭ ዓይነት
+            Disbursement Origin
           </label>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -314,7 +308,7 @@ export function DisbursementForm({
                   Procurement Contract
                 </p>
                 <p className="text-xs text-slate-500">
-                  ከኮንትራት ጋር የተያያዘ ክፍያ
+                  Linked to an active contract
                 </p>
               </div>
             </button>
@@ -342,7 +336,7 @@ export function DisbursementForm({
                   Direct / Non-Contract
                 </p>
                 <p className="text-xs text-slate-500">
-                  ቀጥታ / አጠቃላይ የሚኒስቴር ክፍያ
+                  General ministry payment
                 </p>
               </div>
             </button>
@@ -354,7 +348,7 @@ export function DisbursementForm({
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                Select Active Contract · ውል ይምረጡ <span className="text-red-500">*</span>
+                Select Active Contract <span className="text-red-500">*</span>
               </label>
               {selectedContract && (
                 <button
@@ -378,7 +372,7 @@ export function DisbursementForm({
                     type="text"
                     value={contractSearch}
                     onChange={(e) => setContractSearch(e.target.value)}
-                    placeholder="Search contract number or vendor name… · በውል ቁጥር ወይም በድርጅት ስም ፈልግ"
+                    placeholder="Search contract number or vendor name…"
                     className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                   />
                 </div>
@@ -473,7 +467,7 @@ export function DisbursementForm({
                   <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-xs text-amber-800">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
                     <span>
-                      Entered amount exceeds remaining balance. Please explain in remarks. (ክፍያው ከቀሪው ሂሳብ በላይ በመሆኑ ማብራሪያ ያስገቡ።)
+                      Entered amount exceeds remaining balance. Please explain in remarks.
                     </span>
                   </div>
                 )}
@@ -492,17 +486,16 @@ export function DisbursementForm({
               />
               <div>
                 <p className="text-sm font-semibold text-amber-900">
-                  High-Value Payment — SMS Alert Will Be Sent · የከፍተኛ ክፍያ ማሳወቂያ ይላካል
+                  High-Value Payment — SMS Alert Will Be Sent
                 </p>
                 <p className="mt-0.5 text-xs text-amber-700">
                   This payment exceeds ETB {formatEtb(smsThreshold)}. An automated SMS
                   alert will be dispatched to {smsRecipientCount} executive recipient(s).
-                  (ይህ ክፍያ ከተቀመጠው ወሰን በላይ በመሆኑ ለኃላፊዎች አፋጣኝ የኤስኤምኤስ መልዕክት ይላካል።)
                 </p>
                 {smsPreview && (
                   <div className="mt-2.5 rounded-lg border border-amber-300 bg-white p-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                      <MessageSquare size={13} /> SMS Message Preview · የተዘጋጀው መልዕክት:
+                      <MessageSquare size={13} /> SMS Message Preview
                     </div>
                     <p className="mt-1 font-mono text-xs text-slate-700 leading-relaxed">
                       {smsPreview}
@@ -519,7 +512,7 @@ export function DisbursementForm({
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <label className="block text-sm font-medium text-slate-700">
-                Payment Voucher Reference · የማጣቀሻ ቁጥር <span className="text-red-500">*</span>
+                Payment Voucher Reference <span className="text-red-500">*</span>
               </label>
               <button
                 type="button"
@@ -538,7 +531,7 @@ export function DisbursementForm({
                 }}
                 className="text-[11px] font-medium text-emerald-700 hover:text-emerald-800 hover:underline"
               >
-                Auto-Generate · አፍልቅ
+                Auto-Generate
               </button>
             </div>
             <input
@@ -567,7 +560,7 @@ export function DisbursementForm({
           {/* Payee / Vendor Name */}
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Payee / Vendor Name · የክፍያ ተቀባይ ስም <span className="text-red-500">*</span>
+              Payee / Vendor Name <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -587,8 +580,7 @@ export function DisbursementForm({
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <label className="block text-sm font-medium text-slate-700">
-                Disbursement Amount · የክፍያ መጠን (ETB / በብር){" "}
-                <span className="text-red-500">*</span>
+                Disbursement Amount (ETB) <span className="text-red-500">*</span>
               </label>
               {selectedContract && (
                 <span className="text-[11px] text-slate-500">
@@ -688,7 +680,7 @@ export function DisbursementForm({
             )}
             {amount >= smsThreshold && (
               <p className="mt-1 text-xs font-medium text-amber-700">
-                ⚡ Exceeds high-value threshold (ETB {formatEtb(smsThreshold)}) · የከፍተኛ ክፍያ ወሰን አልፏል
+                Exceeds high-value threshold (ETB {formatEtb(smsThreshold)})
               </p>
             )}
             {errors.amount && (
@@ -699,7 +691,7 @@ export function DisbursementForm({
           {/* Payment Date */}
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Payment Date · የክፍያ ቀን <span className="text-red-500">*</span>
+              Payment Date <span className="text-red-500">*</span>
             </label>
             <input
               type="date"
@@ -717,7 +709,7 @@ export function DisbursementForm({
           {/* Payment Method */}
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Payment Method · የክፍያ ዘዴ <span className="text-red-500">*</span>
+              Payment Method <span className="text-red-500">*</span>
             </label>
             <select
               value={form.paymentMethod}
@@ -729,7 +721,7 @@ export function DisbursementForm({
               }
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
             >
-              <option value="">ዘዴ ይምረጡ · Select method…</option>
+              <option value="">Select method…</option>
               {(
                 Object.entries(PAYMENT_METHOD_LABELS) as [
                   PaymentMethod,
@@ -737,7 +729,7 @@ export function DisbursementForm({
                 ][]
               ).map(([val, label]) => (
                 <option key={val} value={val}>
-                  {label} ({PAYMENT_METHOD_LABELS_AM[val]})
+                  {label}
                 </option>
               ))}
             </select>
@@ -752,7 +744,7 @@ export function DisbursementForm({
           {origin === "CONTRACT" ? (
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Contract Milestone / Type · የውል ምዕራፍ ክፍያ ዓይነት
+                Contract Milestone / Type
               </label>
               <select
                 value={form.paymentType}
@@ -771,7 +763,7 @@ export function DisbursementForm({
                   ][]
                 ).map(([val, label]) => (
                   <option key={val} value={val}>
-                    {label} ({CONTRACT_PAYMENT_TYPE_LABELS_AM[val]})
+                    {label}
                   </option>
                 ))}
               </select>
@@ -780,7 +772,7 @@ export function DisbursementForm({
             /* Category selector in DIRECT mode */
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Payment Category · የክፍያ ምድብ <span className="text-red-500">*</span>
+                Payment Category <span className="text-red-500">*</span>
               </label>
               <select
                 value={form.category}
@@ -792,7 +784,7 @@ export function DisbursementForm({
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               >
-                <option value="">ምድብ ይምረጡ · Select category…</option>
+                <option value="">Select category…</option>
                 {(
                   Object.entries(CATEGORY_LABELS) as [
                     DisbursementCategory,
@@ -800,7 +792,7 @@ export function DisbursementForm({
                   ][]
                 ).map(([val, label]) => (
                   <option key={val} value={val}>
-                    {label} ({CATEGORY_LABELS_AM[val]})
+                    {label}
                   </option>
                 ))}
               </select>
@@ -813,7 +805,7 @@ export function DisbursementForm({
           {/* Remarks */}
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Purpose / Remarks · የክፍያው ዓላማ / ማስታወሻ
+              Purpose / Remarks
               {isExceedingContractBalance && (
                 <span className="text-red-500 font-normal"> (Required: justification for exceeding contract balance)</span>
               )}
@@ -824,7 +816,7 @@ export function DisbursementForm({
                 setForm((f) => ({ ...f, remarks: e.target.value }))
               }
               rows={3}
-              placeholder="የዚህን ክፍያ ዓላማና ዝርዝር እዚህ ያብራሩ · Describe the purpose of this disbursement…"
+              placeholder="Describe the purpose of this disbursement…"
               className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
             />
             {errors.remarks && (
