@@ -287,7 +287,8 @@ export async function sendSmsBatchViaSmpp(
     });
 
     socket.on('data', (chunk) => {
-      buffer = Buffer.concat([buffer, chunk]);
+      const chunkBuf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      buffer = Buffer.concat([buffer, chunkBuf]);
       while (buffer.length >= 16) {
         const cmdLength = buffer.readUInt32BE(0);
         if (cmdLength < 16 || cmdLength > 65536) {

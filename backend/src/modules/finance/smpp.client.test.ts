@@ -18,7 +18,8 @@ function createMockSmppServer(options?: {
     let submitCount = 0;
 
     socket.on('data', (chunk) => {
-      buf = Buffer.concat([buf, chunk]);
+      const chunkBuf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      buf = Buffer.concat([buf, chunkBuf]);
       while (buf.length >= 16) {
         const len = buf.readUInt32BE(0);
         if (buf.length < len) break;
