@@ -44,6 +44,11 @@ vi.mock('../../config/logger.js', () => ({
     error: vi.fn(),
   },
 }));
+const smppMock = vi.hoisted(() => ({
+  sendSmsViaSmpp: vi.fn(),
+  sendSmsBatchViaSmpp: vi.fn(),
+}));
+vi.mock('./smpp.client.js', () => smppMock);
 
 import {
   MASKED_GATEWAY_API_KEY,
@@ -237,6 +242,63 @@ describe('finance SMS gateway service', () => {
       const res = await sendTestSms('+251911234567');
       expect(res).toEqual({ success: true, message: 'Queued' });
       expect(capturedAuth).toBe('phone-token');
+    });
+
+    it('preserves saved SMPP password when masked and uses SMPP in sendTestSms', async () => {
+      await updateSmsSettings({
+        smsEnabled: true,
+        gatewayType: 'SMPP',
+        gatewayUrl: '',
+        smppHost: '10.204.181.70',
+        smppPort: 5019,
+        smppSystemId: '6031',
+        smppPassword: 'real-smpp-password',
+        smppSourceAddr: '6031',
+        thresholdEtb: 20_000_000,
+        recipients: [{ name: 'Tester', phone: '+251927847332' }],
+        mockMode: false,
+      });
+
+      await updateSmsSettings({
+        smsEnabled: true,
+        gatewayType: 'SMPP',
+        gatewayUrl: '',
+        smppHost: '10.204.181.70',
+        smppPort: 5019,
+        smppSystemId: '6031',
+        smppPassword: MASKED_GATEWAY_API_KEY,
+        thresholdEtb: 20_000_000,
+        recipients: [{ name: 'Tester', phone: '+251927847332' }],
+        mockMode: false,
+      });
+
+      const saved = await getSmsSettings();
+      expect(saved.gatewayType).toBe('SMPP');
+      expect(saved.smppHost).toBe('10.204.181.70');
+      expect(saved.smppPort).toBe(5019);
+      expect(saved.smppSystemId).toBe('6031');
+      expect(saved.smppPassword).toBe('real-smpp-password');
+
+      smppMock.sendSmsViaSmpp.mockResolvedValueOnce({
+        success: true,
+        response: 'SMPP ESME_ROK (Message ID: 12345)',
+      });
+      const testRes = await sendTestSms('0927847332');
+      expect(testRes).toEqual({
+        success: true,
+        message: 'SMPP ESME_ROK (Message ID: 12345)',
+      });
+      expect(smppMock.sendSmsViaSmpp).toHaveBeenCalledWith(
+        '0927847332',
+        '[MoA Test] SMS gateway connectivity check from Procurement System.',
+        {
+          host: '10.204.181.70',
+          port: 5019,
+          systemId: '6031',
+          password: 'real-smpp-password',
+          sourceAddr: '6031',
+        },
+      );
     });
   });
 

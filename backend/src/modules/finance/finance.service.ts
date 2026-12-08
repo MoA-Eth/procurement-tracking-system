@@ -4,10 +4,13 @@ import { ApiError } from '../../utils/errors.js';
 import type {
   DisbursementInput,
   SmsGatewayAuthFormat,
+  SmsGatewayType,
   SmsSettingsInput,
 } from './finance.schema.js';
+import { sendSmsBatchViaSmpp, sendSmsViaSmpp } from './smpp.client.js';
 
 const SMS_THRESHOLD_DEFAULT = 20_000_000;
+const SMPP_PORT_DEFAULT = 5019;
 export const MASKED_GATEWAY_API_KEY = '***';
 
 // ─── Settings helpers ──────────────────────────────────────────────────────────
@@ -26,16 +29,35 @@ async function setSetting(key: string, value: string): Promise<void> {
 }
 
 export async function getSmsSettings() {
-  const [enabled, gatewayUrl, gatewayApiKey, authFormat, threshold, recipientsJson, mockMode] =
-    await Promise.all([
-      getSetting('sms_enabled', 'false'),
-      getSetting('sms_gateway_url', ''),
-      getSetting('sms_gateway_api_key', ''),
-      getSetting('sms_gateway_auth_format', 'BEARER'),
-      getSetting('sms_threshold_etb', String(SMS_THRESHOLD_DEFAULT)),
-      getSetting('sms_recipients', '[]'),
-      getSetting('sms_mock_mode', 'true'),
-    ]);
+  const [
+    enabled,
+    gatewayTypeRaw,
+    gatewayUrl,
+    gatewayApiKey,
+    authFormat,
+    smppHost,
+    smppPortRaw,
+    smppSystemId,
+    smppPassword,
+    smppSourceAddr,
+    threshold,
+    recipientsJson,
+    mockMode,
+  ] = await Promise.all([
+    getSetting('sms_enabled', 'false'),
+    getSetting('sms_gateway_type', 'HTTP'),
+    getSetting('sms_gateway_url', ''),
+    getSetting('sms_gateway_api_key', ''),
+    getSetting('sms_gateway_auth_format', 'BEARER'),
+    getSetting('sms_smpp_host', ''),
+    getSetting('sms_smpp_port', String(SMPP_PORT_DEFAULT)),
+    getSetting('sms_smpp_system_id', ''),
+    getSetting('sms_smpp_password', ''),
+    getSetting('sms_smpp_source_addr', ''),
+    getSetting('sms_threshold_etb', String(SMS_THRESHOLD_DEFAULT)),
+    getSetting('sms_recipients', '[]'),
+    getSetting('sms_mock_mode', 'true'),
+  ]);
 
   let recipients: { name: string; phone: string }[] = [];
   try {
@@ -44,13 +66,21 @@ export async function getSmsSettings() {
     recipients = [];
   }
 
+  const gatewayType: SmsGatewayType = gatewayTypeRaw === 'SMPP' ? 'SMPP' : 'HTTP';
   const gatewayAuthFormat: SmsGatewayAuthFormat = authFormat === 'RAW' ? 'RAW' : 'BEARER';
+  const parsedPort = parseInt(smppPortRaw, 10);
 
   return {
     smsEnabled: enabled === 'true',
+    gatewayType,
     gatewayUrl,
     gatewayApiKey,
     gatewayAuthFormat,
+    smppHost,
+    smppPort: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : SMPP_PORT_DEFAULT,
+    smppSystemId,
+    smppPassword,
+    smppSourceAddr,
     thresholdEtb: parseInt(threshold, 10) || SMS_THRESHOLD_DEFAULT,
     recipients,
     mockMode: mockMode === 'true',
@@ -66,6 +96,10 @@ export async function updateSmsSettings(data: SmsSettingsInput): Promise<void> {
     setSetting('sms_mock_mode', (data.mockMode ?? false) ? 'true' : 'false'),
   ];
 
+  if (data.gatewayType !== undefined) {
+    updates.push(setSetting('sms_gateway_type', data.gatewayType));
+  }
+
   if (data.gatewayAuthFormat !== undefined) {
     updates.push(setSetting('sms_gateway_auth_format', data.gatewayAuthFormat));
   }
@@ -76,6 +110,25 @@ export async function updateSmsSettings(data: SmsSettingsInput): Promise<void> {
     data.gatewayApiKey !== MASKED_GATEWAY_API_KEY
   ) {
     updates.push(setSetting('sms_gateway_api_key', data.gatewayApiKey.trim()));
+  }
+
+  if (data.smppHost !== undefined) {
+    updates.push(setSetting('sms_smpp_host', data.smppHost.trim()));
+  }
+  if (data.smppPort !== undefined) {
+    updates.push(setSetting('sms_smpp_port', String(data.smppPort)));
+  }
+  if (data.smppSystemId !== undefined) {
+    updates.push(setSetting('sms_smpp_system_id', data.smppSystemId.trim()));
+  }
+  if (
+    data.smppPassword !== undefined &&
+    data.smppPassword !== MASKED_GATEWAY_API_KEY
+  ) {
+    updates.push(setSetting('sms_smpp_password', data.smppPassword));
+  }
+  if (data.smppSourceAddr !== undefined) {
+    updates.push(setSetting('sms_smpp_source_addr', data.smppSourceAddr.trim()));
   }
 
   await Promise.all(updates);
@@ -186,49 +239,90 @@ export async function dispatchSms(paymentId: string): Promise<void> {
 
     const statuses: string[] = [];
 
-    for (const recipient of settings.recipients) {
-      let status = 'PENDING';
-      let gatewayResponse: string | null = null;
-      let errorMessage: string | null = null;
+    if (!settings.mockMode && settings.gatewayType === 'SMPP') {
+      const missingSmpp = !settings.smppHost || !settings.smppPort || !settings.smppSystemId;
+      const smppResults = missingSmpp
+        ? settings.recipients.map(() => ({
+            success: false,
+            response: 'SMPP host, port, and System ID must be configured',
+          }))
+        : await sendSmsBatchViaSmpp(
+            settings.recipients.map((r) => ({ phone: r.phone, message })),
+            {
+              host: settings.smppHost,
+              port: settings.smppPort,
+              systemId: settings.smppSystemId,
+              password: settings.smppPassword,
+              sourceAddr: settings.smppSourceAddr || settings.smppSystemId,
+            },
+          );
 
-      if (settings.mockMode) {
-        // Console/mock mode — log but don't call gateway
-        logger.info(
-          { paymentId, phone: recipient.phone, message },
-          '[MOCK] SMS would be sent',
-        );
-        status = 'SENT';
-        gatewayResponse = 'mock_mode';
-      } else if (settings.gatewayUrl) {
-        const result = await sendSmsToGateway(
-          recipient.phone,
-          message,
-          settings.gatewayUrl,
-          settings.gatewayApiKey,
-          settings.gatewayAuthFormat,
-        );
-        status = result.success ? 'SENT' : 'FAILED';
-        gatewayResponse = result.response.substring(0, 500);
-        if (!result.success) errorMessage = result.response.substring(0, 500);
-      } else {
-        status = 'FAILED';
-        errorMessage = 'Gateway URL not configured';
+      for (let idx = 0; idx < settings.recipients.length; idx++) {
+        const recipient = settings.recipients[idx]!;
+        const result = smppResults[idx] ?? { success: false, response: 'SMPP dispatch failed' };
+        const status = result.success ? 'SENT' : 'FAILED';
+        const gatewayResponse = result.response.substring(0, 500);
+        const errorMessage = result.success ? null : result.response.substring(0, 500);
+
+        await prisma.smsLog.create({
+          data: {
+            paymentId,
+            recipientPhone: recipient.phone,
+            recipientName: recipient.name,
+            message,
+            status,
+            gatewayResponse,
+            errorMessage,
+            sentAt: new Date(),
+          },
+        });
+        statuses.push(status);
       }
+    } else {
+      for (const recipient of settings.recipients) {
+        let status = 'PENDING';
+        let gatewayResponse: string | null = null;
+        let errorMessage: string | null = null;
 
-      await prisma.smsLog.create({
-        data: {
-          paymentId,
-          recipientPhone: recipient.phone,
-          recipientName: recipient.name,
-          message,
-          status,
-          gatewayResponse,
-          errorMessage,
-          sentAt: new Date(),
-        },
-      });
+        if (settings.mockMode) {
+          // Console/mock mode — log but don't call gateway
+          logger.info(
+            { paymentId, phone: recipient.phone, message },
+            '[MOCK] SMS would be sent',
+          );
+          status = 'SENT';
+          gatewayResponse = 'mock_mode';
+        } else if (settings.gatewayUrl) {
+          const result = await sendSmsToGateway(
+            recipient.phone,
+            message,
+            settings.gatewayUrl,
+            settings.gatewayApiKey,
+            settings.gatewayAuthFormat,
+          );
+          status = result.success ? 'SENT' : 'FAILED';
+          gatewayResponse = result.response.substring(0, 500);
+          if (!result.success) errorMessage = result.response.substring(0, 500);
+        } else {
+          status = 'FAILED';
+          errorMessage = 'Gateway URL not configured';
+        }
 
-      statuses.push(status);
+        await prisma.smsLog.create({
+          data: {
+            paymentId,
+            recipientPhone: recipient.phone,
+            recipientName: recipient.name,
+            message,
+            status,
+            gatewayResponse,
+            errorMessage,
+            sentAt: new Date(),
+          },
+        });
+
+        statuses.push(status);
+      }
     }
 
     const allSent = statuses.every((s) => s === 'SENT');
@@ -474,16 +568,30 @@ export async function retrySms(paymentId: string) {
 
 export async function sendTestSms(phone: string) {
   const settings = await getSmsSettings();
+  const testMessage = '[MoA Test] SMS gateway connectivity check from Procurement System.';
   if (settings.mockMode) {
     logger.info({ phone }, '[MOCK] Test SMS sent');
     return { success: true, message: 'Mock mode: SMS logged to console' };
+  }
+  if (settings.gatewayType === 'SMPP') {
+    if (!settings.smppHost || !settings.smppPort || !settings.smppSystemId) {
+      throw ApiError.badRequest('SMPP host, port, and System ID must be configured');
+    }
+    const result = await sendSmsViaSmpp(phone, testMessage, {
+      host: settings.smppHost,
+      port: settings.smppPort,
+      systemId: settings.smppSystemId,
+      password: settings.smppPassword,
+      sourceAddr: settings.smppSourceAddr || settings.smppSystemId,
+    });
+    return { success: result.success, message: result.response };
   }
   if (!settings.gatewayUrl) {
     throw ApiError.badRequest('Gateway URL not configured');
   }
   const result = await sendSmsToGateway(
     phone,
-    '[MoA Test] SMS gateway connectivity check from Procurement System.',
+    testMessage,
     settings.gatewayUrl,
     settings.gatewayApiKey,
     settings.gatewayAuthFormat,

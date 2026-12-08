@@ -55,11 +55,14 @@ export const financeController = {
 
   async getSmsSettings(req: Request, res: Response) {
     const settings = await financeService.getSmsSettings();
-    // Mask API key
+    // Mask API key and SMPP password
     res.json({
       data: {
         ...settings,
         gatewayApiKey: settings.gatewayApiKey
+          ? financeService.MASKED_GATEWAY_API_KEY
+          : '',
+        smppPassword: settings.smppPassword
           ? financeService.MASKED_GATEWAY_API_KEY
           : '',
       },
