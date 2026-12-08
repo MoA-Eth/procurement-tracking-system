@@ -1,6 +1,8 @@
 # On-Premises SMS Gateway Activation & Verification Guide
 
-This guide outlines the quick verification and activation checklist for the Ministry of Agriculture on-premises SMS Gateway (`172.16.166.186`).
+This guide outlines the quick verification and activation checklist for the Ministry of Agriculture HTTP SMS Gateway (`172.16.166.186`).
+
+> For **SMPP v3.4 TCP (`10.204.181.70:5019`, System ID `6031`)** production testing via the UI, see [smpp-sms-gateway-testing-guide.md](./smpp-sms-gateway-testing-guide.md).
 
 ---
 
