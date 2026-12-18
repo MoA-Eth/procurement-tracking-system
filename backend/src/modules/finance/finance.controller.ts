@@ -59,6 +59,7 @@ export const financeController = {
     res.json({
       data: {
         ...settings,
+        canManageGateway: financeService.canManageSmsGateway(req.user),
         gatewayApiKey: settings.gatewayApiKey
           ? financeService.MASKED_GATEWAY_API_KEY
           : '',
@@ -78,7 +79,9 @@ export const financeController = {
       }));
       throw ApiError.badRequest('Validation failed', fieldErrors);
     }
-    await financeService.updateSmsSettings(parsed.data);
+    await financeService.updateSmsSettings(parsed.data, {
+      canManageGateway: financeService.canManageSmsGateway(req.user),
+    });
     res.json({ message: 'SMS settings updated' });
   },
 

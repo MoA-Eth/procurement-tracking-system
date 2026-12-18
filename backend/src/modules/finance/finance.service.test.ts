@@ -53,6 +53,7 @@ vi.mock('./smpp.client.js', () => smppMock);
 import {
   MASKED_GATEWAY_API_KEY,
   buildGatewayHeaders,
+  canManageSmsGateway,
   getSmsSettings,
   sendSmsToGateway,
   sendTestSms,
@@ -299,6 +300,99 @@ describe('finance SMS gateway service', () => {
           sourceAddr: '6031',
         },
       );
+    });
+  });
+
+  describe('gateway permissions', () => {
+    const smppBase = {
+      smsEnabled: true,
+      gatewayType: 'SMPP' as const,
+      gatewayUrl: '',
+      smppHost: '10.204.181.70',
+      smppPort: 5019,
+      smppSystemId: '6031',
+      thresholdEtb: 20_000_000,
+      recipients: [{ name: 'Tester', phone: '+251927847332' }],
+      mockMode: false,
+    };
+
+    beforeEach(async () => {
+      await updateSmsSettings({ ...smppBase, smppPassword: 'real-smpp-password' });
+    });
+
+    it('recognises admin and superuser roles only', () => {
+      expect(canManageSmsGateway({ role: 'ADMIN' })).toBe(true);
+      expect(canManageSmsGateway({ role: 'Administrator' })).toBe(true);
+      expect(canManageSmsGateway({ role: 'FINANCE', authRole: 'SUPERUSER' })).toBe(true);
+      expect(canManageSmsGateway({ role: 'FINANCE', authRole: 'FINANCE' })).toBe(false);
+      expect(canManageSmsGateway(undefined)).toBe(false);
+    });
+
+    it('lets finance users change recipients, threshold and toggles when gateway fields are unchanged', async () => {
+      await updateSmsSettings(
+        {
+          ...smppBase,
+          smppPassword: MASKED_GATEWAY_API_KEY,
+          gatewayApiKey: '',
+          smppSourceAddr: '',
+          thresholdEtb: 50_000_000,
+          recipients: [{ name: 'Minister', phone: '+251911234567' }],
+        },
+        { canManageGateway: false },
+      );
+      const saved = await getSmsSettings();
+      expect(saved.thresholdEtb).toBe(50_000_000);
+      expect(saved.recipients).toEqual([{ name: 'Minister', phone: '+251911234567' }]);
+      expect(saved.smppPassword).toBe('real-smpp-password');
+    });
+
+    it('rejects finance users changing the SMSC host while keeping the saved password', async () => {
+      await expect(
+        updateSmsSettings(
+          { ...smppBase, smppHost: '203.0.113.9', smppPassword: MASKED_GATEWAY_API_KEY },
+          { canManageGateway: false },
+        ),
+      ).rejects.toMatchObject({ message: expect.stringContaining('smppHost') });
+      expect((await getSmsSettings()).smppHost).toBe('10.204.181.70');
+    });
+
+    it('rejects finance users changing the gateway URL or credentials', async () => {
+      await expect(
+        updateSmsSettings({ ...smppBase, gatewayUrl: 'http://203.0.113.9/' }, { canManageGateway: false }),
+      ).rejects.toMatchObject({ message: expect.stringContaining('gatewayUrl') });
+      await expect(
+        updateSmsSettings({ ...smppBase, smppPassword: 'other' }, { canManageGateway: false }),
+      ).rejects.toMatchObject({ message: expect.stringContaining('smppPassword') });
+    });
+
+    it('requires admins to re-enter the SMPP password when the SMSC endpoint changes', async () => {
+      await expect(
+        updateSmsSettings({ ...smppBase, smppHost: '10.0.0.5', smppPassword: MASKED_GATEWAY_API_KEY }),
+      ).rejects.toMatchObject({ message: expect.stringContaining('Re-enter the SMPP password') });
+
+      await updateSmsSettings({ ...smppBase, smppHost: '10.0.0.5', smppPassword: 'new-password' });
+      const saved = await getSmsSettings();
+      expect(saved.smppHost).toBe('10.0.0.5');
+      expect(saved.smppPassword).toBe('new-password');
+    });
+
+    it('requires admins to re-enter the API key when the gateway URL changes', async () => {
+      await updateSmsSettings({
+        ...smppBase,
+        gatewayType: 'HTTP',
+        gatewayUrl: 'http://192.168.1.45:8082/',
+        gatewayApiKey: 'token',
+        smppPassword: MASKED_GATEWAY_API_KEY,
+      });
+      await expect(
+        updateSmsSettings({
+          ...smppBase,
+          gatewayType: 'HTTP',
+          gatewayUrl: 'http://192.168.1.99:8082/',
+          gatewayApiKey: MASKED_GATEWAY_API_KEY,
+          smppPassword: MASKED_GATEWAY_API_KEY,
+        }),
+      ).rejects.toMatchObject({ message: expect.stringContaining('Re-enter the gateway API key') });
     });
   });
 

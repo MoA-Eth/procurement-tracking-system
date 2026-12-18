@@ -87,7 +87,86 @@ export async function getSmsSettings() {
   };
 }
 
-export async function updateSmsSettings(data: SmsSettingsInput): Promise<void> {
+const GATEWAY_ADMIN_ROLES = new Set(['ADMIN', 'Administrator', 'SUPERUSER']);
+
+/** Only administrators may change where the gateway connects or the credentials it uses. */
+export function canManageSmsGateway(
+  user: { role?: unknown; authRole?: unknown } | undefined,
+): boolean {
+  if (!user) return false;
+  return GATEWAY_ADMIN_ROLES.has(String(user.role)) || GATEWAY_ADMIN_ROLES.has(String(user.authRole));
+}
+
+function isSecretChange(submitted: string | undefined, current: string): boolean {
+  if (submitted === undefined || submitted === MASKED_GATEWAY_API_KEY) return false;
+  return submitted.trim() !== current.trim();
+}
+
+/**
+ * Returns the names of gateway connection fields that `data` would change.
+ * Fields left undefined, and secrets submitted as the masked placeholder, count as unchanged.
+ */
+function getChangedGatewayFields(
+  data: SmsSettingsInput,
+  current: Awaited<ReturnType<typeof getSmsSettings>>,
+): string[] {
+  const changed: string[] = [];
+  if (data.gatewayType !== undefined && data.gatewayType !== current.gatewayType) changed.push('gatewayType');
+  if (data.gatewayUrl.trim() !== current.gatewayUrl.trim()) changed.push('gatewayUrl');
+  if (data.gatewayAuthFormat !== undefined && data.gatewayAuthFormat !== current.gatewayAuthFormat) {
+    changed.push('gatewayAuthFormat');
+  }
+  if (isSecretChange(data.gatewayApiKey, current.gatewayApiKey)) changed.push('gatewayApiKey');
+  if (data.smppHost !== undefined && data.smppHost.trim() !== current.smppHost.trim()) changed.push('smppHost');
+  if (data.smppPort !== undefined && data.smppPort !== current.smppPort) changed.push('smppPort');
+  if (data.smppSystemId !== undefined && data.smppSystemId.trim() !== current.smppSystemId.trim()) {
+    changed.push('smppSystemId');
+  }
+  if (data.smppPassword !== undefined && data.smppPassword !== MASKED_GATEWAY_API_KEY && data.smppPassword !== current.smppPassword) {
+    changed.push('smppPassword');
+  }
+  if (data.smppSourceAddr !== undefined && data.smppSourceAddr.trim() !== current.smppSourceAddr.trim()) {
+    changed.push('smppSourceAddr');
+  }
+  return changed;
+}
+
+export interface UpdateSmsSettingsOptions {
+  /** Whether the caller may change gateway connection settings and credentials. */
+  canManageGateway: boolean;
+}
+
+export async function updateSmsSettings(
+  data: SmsSettingsInput,
+  options: UpdateSmsSettingsOptions = { canManageGateway: true },
+): Promise<void> {
+  const current = await getSmsSettings();
+  const changedGatewayFields = getChangedGatewayFields(data, current);
+
+  if (!options.canManageGateway && changedGatewayFields.length > 0) {
+    throw ApiError.forbidden(
+      `Only administrators can change SMS gateway connection settings (${changedGatewayFields.join(', ')})`,
+    );
+  }
+
+  // A saved secret must never be reused against a different endpoint: otherwise it could be
+  // sent to a server chosen by whoever edits the address. Require it to be re-entered.
+  const keepsSavedApiKey =
+    current.gatewayApiKey !== '' &&
+    (data.gatewayApiKey === undefined || data.gatewayApiKey === MASKED_GATEWAY_API_KEY);
+  if (keepsSavedApiKey && changedGatewayFields.includes('gatewayUrl')) {
+    throw ApiError.badRequest('Re-enter the gateway API key when changing the gateway URL');
+  }
+  const keepsSavedSmppPassword =
+    current.smppPassword !== '' &&
+    (data.smppPassword === undefined || data.smppPassword === MASKED_GATEWAY_API_KEY);
+  if (
+    keepsSavedSmppPassword &&
+    ['smppHost', 'smppPort', 'smppSystemId'].some((f) => changedGatewayFields.includes(f))
+  ) {
+    throw ApiError.badRequest('Re-enter the SMPP password when changing the SMSC host, port, or System ID');
+  }
+
   const updates: Promise<void>[] = [
     setSetting('sms_enabled', data.smsEnabled ? 'true' : 'false'),
     setSetting('sms_gateway_url', data.gatewayUrl.trim()),
