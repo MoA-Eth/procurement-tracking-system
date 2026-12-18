@@ -140,6 +140,8 @@ export interface SmsSettings {
   thresholdEtb: number;
   recipients: SmsRecipient[];
   mockMode: boolean;
+  /** Returned by the server: whether the current user may change gateway connection settings. */
+  canManageGateway?: boolean;
 }
 
 // ─── API functions ─────────────────────────────────────────────────────────────

@@ -260,6 +260,7 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
   }
 
   const isSmpp = (settings.gatewayType ?? "HTTP") === "SMPP";
+  const gatewayLocked = settings.canManageGateway === false;
 
   return (
     <div className="space-y-5">
@@ -609,6 +610,16 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
             />
           </div>
 
+          <fieldset disabled={gatewayLocked} className="min-w-0 space-y-5 disabled:opacity-70">
+          {gatewayLocked && (
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+              <ShieldCheck size={15} className="shrink-0 text-slate-500" />
+              <span>
+                Gateway connection and credentials are managed by an administrator. You can still
+                change alerts, mock mode, the threshold and subscribers.
+              </span>
+            </div>
+          )}
           <div className="max-w-sm">
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
               Gateway Protocol
@@ -707,7 +718,8 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                 </div>
                 {settings.smppPassword === "***" && (
                   <p className="mt-1 text-[11px] text-slate-400">
-                    Saved on server. Leave as-is to keep, or replace/clear.
+                    Saved on server. Leave as-is to keep, or replace/clear. Re-enter it if you
+                    change the host, port or System ID.
                   </p>
                 )}
               </div>
@@ -771,7 +783,8 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                 </div>
                 {settings.gatewayApiKey === "***" && (
                   <p className="mt-1 text-[11px] text-slate-400">
-                    Saved on server. Leave as-is to keep, or replace/clear.
+                    Saved on server. Leave as-is to keep, or replace/clear. Re-enter it if you
+                    change the gateway URL.
                   </p>
                 )}
               </div>
@@ -796,6 +809,7 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
               </div>
             </div>
           )}
+          </fieldset>
 
           <div className="flex justify-end border-t border-slate-100 pt-4">
             <button
@@ -809,7 +823,7 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
                 </>
               ) : (
                 <>
-                  <ShieldCheck size={15} /> Save Gateway Settings
+                  <ShieldCheck size={15} /> {gatewayLocked ? "Save Alert Settings" : "Save Gateway Settings"}
                 </>
               )}
             </button>
