@@ -45,7 +45,7 @@ Confirm the following 3 items with the network/gateway administrator:
 
 ## 3. Web Portal Activation Steps
 
-1. Log in to the **Procurement Tracking System** (`http://localhost:3000` or production URL) as **Admin** or **Finance Officer**.
+1. Log in to the **Procurement Tracking System** (`http://localhost:3000` or production URL) as a **Finance Officer** (administrators do not see the finance pages).
 2. Go to **Finance** ➔ **Settings** (or the SMS Gateway configuration tab).
 3. Configure the fields:
    - **SMS Alerts Enabled**: `ON`
