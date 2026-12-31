@@ -320,11 +320,12 @@ describe('finance SMS gateway service', () => {
       await updateSmsSettings({ ...smppBase, smppPassword: 'real-smpp-password' });
     });
 
-    it('recognises admin and superuser roles only', () => {
-      expect(canManageSmsGateway({ role: 'ADMIN' })).toBe(true);
-      expect(canManageSmsGateway({ role: 'Administrator' })).toBe(true);
-      expect(canManageSmsGateway({ role: 'FINANCE', authRole: 'SUPERUSER' })).toBe(true);
-      expect(canManageSmsGateway({ role: 'FINANCE', authRole: 'FINANCE' })).toBe(false);
+    it('recognises finance and superuser roles only', () => {
+      expect(canManageSmsGateway({ role: 'FINANCE', authRole: 'FINANCE' })).toBe(true);
+      expect(canManageSmsGateway({ role: 'FinanceOfficer' })).toBe(true);
+      expect(canManageSmsGateway({ role: 'ADMIN', authRole: 'SUPERUSER' })).toBe(true);
+      expect(canManageSmsGateway({ role: 'ADMIN' })).toBe(false);
+      expect(canManageSmsGateway({ role: 'Administrator' })).toBe(false);
       expect(canManageSmsGateway(undefined)).toBe(false);
     });
 

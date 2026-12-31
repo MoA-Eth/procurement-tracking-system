@@ -179,7 +179,7 @@ const workspaceSections = {
     icon: "finance",
     description:
       "Record and monitor high-value ministry disbursements with executive SMS alerts.",
-    allowedRoles: ["FINANCE", "ADMIN"],
+    allowedRoles: ["FINANCE"],
   },
   "finance-settings": {
     section: "finance-settings",
@@ -188,7 +188,7 @@ const workspaceSections = {
     icon: "settings",
     description:
       "Configure SMS gateway credentials, high-value alert threshold, and manage subscribers.",
-    allowedRoles: ["FINANCE", "ADMIN"],
+    allowedRoles: ["FINANCE"],
   },
 } as const satisfies Record<string, WorkspaceSection>;
 
@@ -226,12 +226,7 @@ const roleSectionOrder: Record<UserRole, readonly WorkspaceSectionKey[]> = {
     "amendment-requests",
     "my-decisions",
   ],
-  ADMIN: [
-    "user-management",
-    "system-logs",
-    "finance-disbursements",
-    "finance-settings",
-  ],
+  ADMIN: ["user-management", "system-logs"],
   FINANCE: ["finance-disbursements", "finance-settings"],
   SUPERUSER: [
     "executive-dashboard",

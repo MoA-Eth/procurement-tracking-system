@@ -179,7 +179,8 @@ const ROLE_EQUIVALENTS: Record<string, string[]> = {
   ManagementTeam: ['MANAGEMENT', 'ManagementTeam', 'ENDORSING_COMMITTEE'],
 
   ENDORSING_COMMITTEE: ['ENDORSING_COMMITTEE', 'MANAGEMENT', 'ManagementTeam'],
-  FINANCE: ['FINANCE'],
+  FINANCE: ['FINANCE', 'FinanceOfficer'],
+  FinanceOfficer: ['FINANCE', 'FinanceOfficer'],
   ProjectManager: [
     'ProjectManager',
     'DIRECTOR',
@@ -212,6 +213,39 @@ export function authorize(...allowedRoles: (UserRole | string)[]) {
       expandedAllowed.has(userAuthRole) ||
       userAuthRole === 'ADMIN' ||
       userRole === 'Administrator';
+
+    if (!hasPermission) {
+      return next(ApiError.forbidden('Insufficient permissions'));
+    }
+
+    next();
+  };
+}
+
+/**
+ * Like authorize, but administrators are not let through automatically: only the listed roles (and SUPERUSER)
+ * pass. For features that belong to one team, such as finance disbursements and SMS alerts.
+ */
+export function authorizeOnly(...allowedRoles: (UserRole | string)[]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return next(ApiError.unauthorized('Authentication required'));
+    }
+
+    const userRole = String(req.user.role);
+    const userAuthRole = String(req.user.authRole);
+    const expandedAllowed = new Set(
+      allowedRoles.flatMap((role) => {
+        const strRole = String(role);
+        return [strRole, ...(ROLE_EQUIVALENTS[strRole] || [])];
+      }),
+    );
+
+    const hasPermission =
+      userRole === 'SUPERUSER' ||
+      userAuthRole === 'SUPERUSER' ||
+      expandedAllowed.has(userRole) ||
+      expandedAllowed.has(userAuthRole);
 
     if (!hasPermission) {
       return next(ApiError.forbidden('Insufficient permissions'));

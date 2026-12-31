@@ -8,7 +8,7 @@ This guide covers configuring and verifying the **Ethio Telecom SMPP v3.4 SMS ga
 
 - **Latest Code Deployed:** Both backend and frontend must be running `main` commit `88de581` or newer.
 - **Network Reachability:** The **production backend server** must be able to reach the Ethio Telecom SMSC over TCP (`10.204.181.70:5019`) via MoA LAN, SMS VPN, or firewall allowlist.
-- **Account Role:** Sign in as an **`ADMIN`** or **`FINANCE`** user.
+- **Account Role:** Sign in as a **`FINANCE`** user (administrators do not see the finance pages).
 
 Quick TCP check from the backend host:
 

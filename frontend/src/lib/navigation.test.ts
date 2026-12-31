@@ -54,8 +54,6 @@ describe("role navigation permission matrix", () => {
         "Dashboard",
         "User Management",
         "System Logs (Timestamp)",
-        "Finance Disbursements",
-        "Settings",
       ],
     ],
     ["FINANCE", ["Finance Disbursements", "Settings"]],
@@ -90,13 +88,13 @@ describe("role navigation permission matrix", () => {
       true,
     );
     expect(canAccessWorkspaceSection("ADMIN", "finance-disbursements")).toBe(
-      true,
+      false,
     );
     expect(canAccessWorkspaceSection("OFFICER", "finance-disbursements")).toBe(
       false,
     );
     expect(canAccessWorkspaceSection("FINANCE", "finance-settings")).toBe(true);
-    expect(canAccessWorkspaceSection("ADMIN", "finance-settings")).toBe(true);
+    expect(canAccessWorkspaceSection("ADMIN", "finance-settings")).toBe(false);
     expect(canAccessWorkspaceSection("OFFICER", "finance-settings")).toBe(false);
     expect(canAccessWorkspaceSection("ADMIN", "executive-dashboard")).toBe(
       false,

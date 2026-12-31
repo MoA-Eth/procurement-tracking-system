@@ -87,14 +87,14 @@ export async function getSmsSettings() {
   };
 }
 
-const GATEWAY_ADMIN_ROLES = new Set(['ADMIN', 'Administrator', 'SUPERUSER']);
+const GATEWAY_MANAGER_ROLES = new Set(['FINANCE', 'FinanceOfficer', 'SUPERUSER']);
 
-/** Only administrators may change where the gateway connects or the credentials it uses. */
+/** The finance team (and SUPERUSER) may change where the gateway connects and the credentials it uses. */
 export function canManageSmsGateway(
   user: { role?: unknown; authRole?: unknown } | undefined,
 ): boolean {
   if (!user) return false;
-  return GATEWAY_ADMIN_ROLES.has(String(user.role)) || GATEWAY_ADMIN_ROLES.has(String(user.authRole));
+  return GATEWAY_MANAGER_ROLES.has(String(user.role)) || GATEWAY_MANAGER_ROLES.has(String(user.authRole));
 }
 
 function isSecretChange(submitted: string | undefined, current: string): boolean {

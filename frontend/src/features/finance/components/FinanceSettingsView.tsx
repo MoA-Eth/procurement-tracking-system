@@ -615,7 +615,7 @@ export function FinanceSettingsView({ currentUser }: FinanceSettingsViewProps) {
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
               <ShieldCheck size={15} className="shrink-0 text-slate-500" />
               <span>
-                Gateway connection and credentials are managed by an administrator. You can still
+                Gateway connection and credentials are managed by the finance team. You can still
                 change alerts, mock mode, the threshold and subscribers.
               </span>
             </div>

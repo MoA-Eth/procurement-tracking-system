@@ -1,51 +1,54 @@
 import { Router } from 'express';
-import { authenticate, authorize } from '../../middleware/auth.js';
+import { authenticate, authorizeOnly } from '../../middleware/auth.js';
 import { financeController } from './finance.controller.js';
 
 const router = Router();
 router.use(authenticate);
 
+// Disbursements and SMS alerts belong to the finance team: administrators are not let through
+// (authorizeOnly), SUPERUSER still is. Directors and management only read disbursements, for their dashboards.
+
 // Disbursements & Contracts Lookup
 router.get(
   '/contracts-lookup',
-  authorize('FINANCE', 'ADMIN'),
+  authorizeOnly('FINANCE'),
   (req, res, next) => financeController.getContractsLookup(req, res).catch(next),
 );
 router.post(
   '/disbursements',
-  authorize('FINANCE', 'ADMIN'),
+  authorizeOnly('FINANCE'),
   (req, res, next) => financeController.createDisbursement(req, res).catch(next),
 );
 router.get(
   '/disbursements',
-  authorize('FINANCE', 'ADMIN', 'MANAGEMENT', 'DIRECTOR'),
+  authorizeOnly('FINANCE', 'MANAGEMENT', 'DIRECTOR'),
   (req, res, next) => financeController.getDisbursements(req, res).catch(next),
 );
 router.get(
   '/disbursements/:id',
-  authorize('FINANCE', 'ADMIN', 'MANAGEMENT', 'DIRECTOR'),
+  authorizeOnly('FINANCE', 'MANAGEMENT', 'DIRECTOR'),
   (req, res, next) => financeController.getDisbursementById(req, res).catch(next),
 );
 router.post(
   '/disbursements/:id/retry-sms',
-  authorize('FINANCE', 'ADMIN'),
+  authorizeOnly('FINANCE'),
   (req, res, next) => financeController.retrySms(req, res).catch(next),
 );
 
 // SMS settings
 router.get(
   '/settings',
-  authorize('ADMIN', 'FINANCE'),
+  authorizeOnly('FINANCE'),
   (req, res, next) => financeController.getSmsSettings(req, res).catch(next),
 );
 router.put(
   '/settings',
-  authorize('ADMIN', 'FINANCE'),
+  authorizeOnly('FINANCE'),
   (req, res, next) => financeController.updateSmsSettings(req, res).catch(next),
 );
 router.post(
   '/settings/test-sms',
-  authorize('ADMIN', 'FINANCE'),
+  authorizeOnly('FINANCE'),
   (req, res, next) => financeController.testSms(req, res).catch(next),
 );
 
