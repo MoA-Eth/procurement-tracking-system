@@ -72,6 +72,14 @@ describe("SettingsManagementView", () => {
     expect(html).not.toContain("Executive Dashboard API");
   });
 
+  it("shows SMS settings as a tab to administrators", () => {
+    const html = renderToStaticMarkup(
+      <SettingsManagementView currentUser={mockAdminUser} />,
+    );
+
+    expect(html).toContain(">SMS</button>");
+  });
+
   it("does not show the API settings submenu to directors", () => {
     const html = renderToStaticMarkup(
       <SettingsManagementView currentUser={mockDirectorUser} />,
@@ -79,5 +87,13 @@ describe("SettingsManagementView", () => {
 
     expect(html).not.toContain(">API</button>");
     expect(html).toContain(">System</button>");
+  });
+
+  it("does not show SMS settings to directors", () => {
+    const html = renderToStaticMarkup(
+      <SettingsManagementView currentUser={mockDirectorUser} />,
+    );
+
+    expect(html).not.toContain(">SMS</button>");
   });
 });

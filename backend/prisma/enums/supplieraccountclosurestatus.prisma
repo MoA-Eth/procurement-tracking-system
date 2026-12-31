@@ -1,0 +1,5 @@
+enum SupplierAccountClosureStatus {
+  REQUESTED
+  CLOSED
+  REJECTED
+}

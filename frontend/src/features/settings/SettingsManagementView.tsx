@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import dynamic from "next/dynamic";
 import {
   Settings,
   Plus,
@@ -19,6 +20,7 @@ import {
   CircleDollarSign,
   KeyRound,
   Copy,
+  LoaderCircle,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/authTypes";
 import {
@@ -41,6 +43,20 @@ interface SettingsManagementViewProps {
   currentUser: AuthUser;
 }
 
+const FinanceSettingsView = dynamic(
+  () =>
+    import("@/features/finance/components/FinanceSettingsView").then(
+      (module) => module.FinanceSettingsView,
+    ),
+  {
+    loading: () => (
+      <div className="flex min-h-[320px] items-center justify-center">
+        <LoaderCircle className="h-7 w-7 animate-spin text-emerald-600" />
+      </div>
+    ),
+  },
+);
+
 type TabType =
   | "PROJECT_CODE"
   | "SECTOR"
@@ -49,7 +65,7 @@ type TabType =
   | "PROCUREMENT_METHOD"
   | "CURRENCY";
 
-type SettingsSection = "system" | "api";
+type SettingsSection = "system" | "api" | "sms";
 
 const TAB_CONFIGS: {
   type: TabType;
@@ -490,12 +506,16 @@ export function SettingsManagementView({
             <h1 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
               {activeSettingsSection === "system"
                 ? "Settings & Lookup Configurations"
-                : "API Settings"}
+                : activeSettingsSection === "api"
+                  ? "API Settings"
+                  : "SMS Settings"}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {activeSettingsSection === "system"
                 ? "Manage project short codes, acronyms, and global procurement classifications."
-                : "Manage external integration access and API keys."}
+                : activeSettingsSection === "api"
+                  ? "Manage external integration access and API keys."
+                  : "Configure SMS gateway, alert thresholds, and recipients."}
             </p>
           </div>
         </div>
@@ -521,21 +541,42 @@ export function SettingsManagementView({
         </button>
         {(currentUser.role === "ADMIN" ||
           currentUser.role === "SUPERUSER") && (
-          <button
-            aria-selected={activeSettingsSection === "api"}
-            className={`border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
-              activeSettingsSection === "api"
-                ? "border-[#00843D] text-[#00843D]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-            onClick={() => setActiveSettingsSection("api")}
-            role="tab"
-            type="button"
-          >
-            API
-          </button>
+          <>
+            <button
+              aria-selected={activeSettingsSection === "api"}
+              className={`border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
+                activeSettingsSection === "api"
+                  ? "border-[#00843D] text-[#00843D]"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+              onClick={() => setActiveSettingsSection("api")}
+              role="tab"
+              type="button"
+            >
+              API
+            </button>
+            <button
+              aria-selected={activeSettingsSection === "sms"}
+              className={`border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
+                activeSettingsSection === "sms"
+                  ? "border-[#00843D] text-[#00843D]"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+              onClick={() => setActiveSettingsSection("sms")}
+              role="tab"
+              type="button"
+            >
+              SMS
+            </button>
+          </>
         )}
       </div>
+
+      {activeSettingsSection === "sms" &&
+        (currentUser.role === "ADMIN" ||
+          currentUser.role === "SUPERUSER") && (
+          <FinanceSettingsView currentUser={currentUser} />
+        )}
 
       {activeSettingsSection === "api" &&
         (currentUser.role === "ADMIN" ||

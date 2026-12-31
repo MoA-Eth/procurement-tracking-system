@@ -1,0 +1,16 @@
+model SupplierAccountClosure {
+  id          String                        @id @default(uuid())
+  supplierId  String
+  supplier    Supplier                      @relation(fields: [supplierId], references: [id])
+  reason      String
+  status      SupplierAccountClosureStatus  @default(REQUESTED)
+  requestedById String
+  closedById  String?
+  requestedAt DateTime                      @default(now())
+  closedAt    DateTime?
+  createdAt   DateTime                      @default(now())
+  updatedAt   DateTime                      @updatedAt
+
+  @@index([supplierId, createdAt])
+  @@index([status])
+}
